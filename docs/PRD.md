@@ -53,8 +53,9 @@ Hệ thống thư viện cần thông báo cho các dịch vụ hạ nguồn khi
 | `libraryEventId` | `long` hoặc `null` | `null` cho `ADD`, bắt buộc cho `UPDATE` theo ghi chú bài học. Ý nghĩa và nguồn tạo ID còn cần xác nhận. |
 | `eventType` | enum | Chỉ nhận `ADD` hoặc `UPDATE`; phải khớp với endpoint. |
 | `book` | object | Bắt buộc cho cả hai loại sự kiện. |
-| `book.title` | string | Bắt buộc, không được rỗng. |
-| `book.author` | string | Bắt buộc, không được rỗng. |
+| `book.bookId` | `long` | Bắt buộc. |
+| `book.bookName` | string | Bắt buộc, không được rỗng. |
+| `book.bookAuthor` | string | Bắt buộc, không được rỗng. |
 | Thuộc tính sách khác | Chưa xác định | Bổ sung vào schema sau khi thống nhất với consumer. |
 
 Ví dụ payload cho thao tác thêm sách:
@@ -64,8 +65,9 @@ Ví dụ payload cho thao tác thêm sách:
   "libraryEventId": null,
   "eventType": "ADD",
   "book": {
-    "title": "Clean Code",
-    "author": "Robert C. Martin"
+    "bookId": 10,
+    "bookName": "Clean Code",
+    "bookAuthor": "Robert C. Martin"
   }
 }
 ```
@@ -77,8 +79,9 @@ Ví dụ payload cho thao tác cập nhật sách:
   "libraryEventId": 123,
   "eventType": "UPDATE",
   "book": {
-    "title": "Clean Code — Revised",
-    "author": "Robert C. Martin"
+    "bookId": 10,
+    "bookName": "Clean Code — Revised",
+    "bookAuthor": "Robert C. Martin"
   }
 }
 ```
@@ -104,7 +107,7 @@ Ví dụ lỗi:
 ```json
 {
   "code": "VALIDATION_ERROR",
-  "message": "book.title must not be blank",
+  "message": "book.bookName must not be blank",
   "timestamp": "2026-12-12T09:00:00Z"
 }
 ```
@@ -123,7 +126,7 @@ Ví dụ lỗi:
 - **Unit test:** kiểm tra ánh xạ POST/`ADD`, PUT/`UPDATE`, các trường bắt buộc và việc gọi publisher đúng một lần với dữ liệu hợp lệ.
 - **Integration test:** gửi yêu cầu hợp lệ và xác minh Kafka nhận JSON trên `library-events` với nội dung đúng.
 - **Contract test:** xác minh tên trường, enum, kiểu dữ liệu và cấu trúc JSON theo schema đã thống nhất với consumer.
-- **Negative test:** `eventType` sai, thiếu `book`, `title`/`author` rỗng, ID sai quy tắc và Kafka không sẵn sàng; xác minh mã HTTP và cấu trúc lỗi.
+- **Negative test:** `eventType` sai, thiếu `book`, thiếu `bookId`, `bookName`/`bookAuthor` rỗng, ID sai quy tắc và Kafka không sẵn sàng; xác minh mã HTTP và cấu trúc lỗi.
 - Test trường hợp gửi lại hoặc xác nhận thất lạc để kiểm tra hành vi trùng lặp và giới hạn của cam kết at least once.
 
 ## 11. Rủi ro và giảm thiểu
@@ -139,10 +142,10 @@ Ví dụ lỗi:
 
 1. **Hình dạng API:** một POST endpoint cho cả `ADD`/`UPDATE`, hay POST cho `ADD` và PUT cho `UPDATE` như phương án trong bản nháp?
 2. **Ý nghĩa `libraryEventId`:** đây là ID của từng sự kiện hay ID của bản ghi sách? Ghi chú vừa nói ID `null` khi thêm, vừa nói ID do upstream tạo. Cần xác định bên tạo ID và cách nhận diện sự kiện trùng lặp.
-3. **Schema sách:** ngoài `title` và `author`, cần các trường nào, trường nào bắt buộc, và có `bookId` riêng hay không?
+3. **Schema sách:** ngoài `bookId`, `bookName` và `bookAuthor`, có cần thêm trường nào khác không?
 4. **Lỗi Kafka:** giữ `500` như nội dung trích xuất hay dùng `503` cho lỗi tạm thời? Cần thống nhất cả mã lỗi trong body.
 5. **Kafka message key:** dùng trường nào để giữ thứ tự các cập nhật của cùng một cuốn sách?
 
 ## 13. Hiện trạng dự án
 
-Project hiện là khung Spring Boot, chưa có controller, publisher hoặc schema sự kiện. `application.yaml` đã có cấu hình kết nối Kafka, serializer cho producer và topic `library-events`; mã nguồn chưa sử dụng cấu hình topic này. `compose.yaml` chưa khai báo Kafka service. Actuator và Prometheus cũng chưa được thêm vào `pom.xml`. PRD này là đầu vào cho thiết kế và các bước triển khai tiếp theo.
+Project hiện có domain model `LibraryEvent`, `Book` và enum `EventType` dưới dạng bất biến, kèm ràng buộc Jakarta Bean Validation; chưa có controller hoặc publisher. `application.yaml` đã có cấu hình kết nối Kafka, serializer cho producer và topic `library-events`; mã nguồn chưa sử dụng cấu hình topic này. `compose.yaml` chưa khai báo Kafka service. Actuator và Prometheus cũng chưa được thêm vào `pom.xml`. PRD này là đầu vào cho thiết kế và các bước triển khai tiếp theo.

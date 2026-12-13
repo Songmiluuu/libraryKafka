@@ -53,8 +53,9 @@ The library system needs to notify downstream services when book information is 
 | `libraryEventId` | `long` or `null` | `null` for `ADD`; required for `UPDATE` according to the lesson notes. Its meaning and source still need confirmation. |
 | `eventType` | enum | Only `ADD` or `UPDATE`; must match the endpoint. |
 | `book` | object | Required for both event types. |
-| `book.title` | string | Required; must not be blank. |
-| `book.author` | string | Required; must not be blank. |
+| `book.bookId` | `long` | Required. |
+| `book.bookName` | string | Required; must not be blank. |
+| `book.bookAuthor` | string | Required; must not be blank. |
 | Other book attributes | To be determined | Add them to the schema after reaching agreement with consumers. |
 
 Example payload for adding a book:
@@ -64,8 +65,9 @@ Example payload for adding a book:
   "libraryEventId": null,
   "eventType": "ADD",
   "book": {
-    "title": "Clean Code",
-    "author": "Robert C. Martin"
+    "bookId": 10,
+    "bookName": "Clean Code",
+    "bookAuthor": "Robert C. Martin"
   }
 }
 ```
@@ -77,8 +79,9 @@ Example payload for updating a book:
   "libraryEventId": 123,
   "eventType": "UPDATE",
   "book": {
-    "title": "Clean Code — Revised",
-    "author": "Robert C. Martin"
+    "bookId": 10,
+    "bookName": "Clean Code — Revised",
+    "bookAuthor": "Robert C. Martin"
   }
 }
 ```
@@ -104,7 +107,7 @@ Example error:
 ```json
 {
   "code": "VALIDATION_ERROR",
-  "message": "book.title must not be blank",
+  "message": "book.bookName must not be blank",
   "timestamp": "2026-12-12T09:00:00Z"
 }
 ```
@@ -123,7 +126,7 @@ Example error:
 - **Unit tests:** Verify POST/`ADD` and PUT/`UPDATE` mapping, required fields, and that the publisher is called exactly once for valid data.
 - **Integration tests:** Submit a valid request and verify that Kafka receives JSON with the correct content on `library-events`.
 - **Contract tests:** Verify field names, enum values, data types, and JSON structure against the schema agreed upon with consumers.
-- **Negative tests:** Cover invalid `eventType`, missing `book`, blank `title`/`author`, IDs that violate the rules, and Kafka unavailability; verify HTTP status codes and error structure.
+- **Negative tests:** Cover invalid `eventType`, missing `book` or `bookId`, blank `bookName`/`bookAuthor`, IDs that violate the rules, and Kafka unavailability; verify HTTP status codes and error structure.
 - Test resubmission or lost acknowledgments to check duplicate-event behavior and the limits of the at-least-once guarantee.
 
 ## 11. Risks and mitigations
@@ -139,10 +142,10 @@ Example error:
 
 1. **API shape:** Should one POST endpoint handle both `ADD` and `UPDATE`, or should `ADD` use POST and `UPDATE` use PUT as proposed in this draft?
 2. **Meaning of `libraryEventId`:** Is it the ID of an individual event or the ID of a book record? The notes say both that the ID is `null` when adding a book and that it is generated upstream. Determine who creates the ID and how duplicate events are identified.
-3. **Book schema:** Beyond `title` and `author`, which fields are needed, which are required, and is there a separate `bookId`?
+3. **Book schema:** Are any fields needed beyond `bookId`, `bookName`, and `bookAuthor`?
 4. **Kafka failures:** Keep `500` as in the extracted content or use `503` for temporary failures? Agree on the error code in the response body as well.
 5. **Kafka message key:** Which field should be used to preserve the order of updates to the same book?
 
 ## 13. Current project state
 
-The project is currently a Spring Boot skeleton without a controller, publisher, or event schema. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either. This PRD provides input for the design and subsequent implementation steps.
+The project now has immutable `LibraryEvent` and `Book` domain models and an `EventType` enum, with Jakarta Bean Validation constraints; it does not yet have a controller or publisher. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either. This PRD provides input for the design and subsequent implementation steps.
