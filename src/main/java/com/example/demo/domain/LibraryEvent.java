@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 @ValidLibraryEventId
 public record LibraryEvent(
         Long libraryEventId,
-        @NotNull EventType eventType,
+        @NotNull LibraryEventType eventType,
         @NotNull @Valid Book book
 ) {
 }

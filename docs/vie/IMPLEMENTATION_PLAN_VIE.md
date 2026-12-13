@@ -1,0 +1,55 @@
+# Kế hoạch triển khai — Library Events Producer
+
+**Nguồn:** [PRD_VIE.md](PRD_VIE.md)
+
+**Phạm vi bước này:** Chỉ Layer 1. Unit test validation là một bước học riêng.
+
+## Hợp đồng đã chốt cho Layer 1
+
+- `LibraryEvent` là record bất biến gồm `libraryEventId`, `eventType` và `book`.
+- `Book` là record bất biến gồm `bookId`, `bookName` và `bookAuthor`.
+- Enum `LibraryEventType` chỉ gồm `ADD` và `UPDATE`. Hợp đồng JSON dùng đúng các giá trị chữ hoa này.
+- `eventType`, `book` và `book.bookId` bắt buộc. `book.bookName` và `book.bookAuthor` không được rỗng hoặc chỉ có khoảng trắng. Validation đi từ `LibraryEvent` xuống `Book`.
+- Với `ADD`, `libraryEventId` phải là `null`; với `UPDATE`, trường này phải có giá trị.
+- REST API ở bước sau chỉ nhận `ADD` qua POST và `UPDATE` qua PUT. Layer 1 chưa xây dựng controller.
+
+## Layer 1 — Domain model và validation (đã triển khai)
+
+1. Định nghĩa `Book` và `LibraryEvent` bằng Java record trong `com.example.demo.domain`.
+2. Định nghĩa enum `LibraryEventType` với `ADD` và `UPDATE`.
+3. Gắn Jakarta Bean Validation cho các trường bắt buộc và dùng `@Valid` để kiểm tra lồng nhau trong `Book`.
+4. Tạo ràng buộc cấp record cho `libraryEventId` vì quy tắc này phụ thuộc vào `eventType`.
+5. Biên dịch mã nguồn chính bằng `mvn -DskipTests compile`. Không viết unit test validation trong layer này.
+6. Dùng AI coding assistant để tạo và cập nhật mã nguồn cùng kế hoạch. Commit với đúng thông điệp: `implement the domain models for book and library event with validation rules`.
+
+**Điều kiện hoàn thành:** Các record, enum và ràng buộc biên dịch được; PRD và kế hoạch tiếng Việt, tiếng Anh dùng cùng tên trường và quy tắc.
+
+## Layer 2 — Unit test validation (bước riêng tiếp theo)
+
+- Dùng Jakarta `Validator` để kiểm tra sự kiện `ADD` và `UPDATE` hợp lệ.
+- Kiểm tra `eventType` null, `book` null, `bookId` null, `bookName` và `bookAuthor` rỗng, cùng các tổ hợp `libraryEventId` không hợp lệ.
+- Xác nhận lỗi validation lồng nhau chỉ đúng trường của `book` và record hợp lệ không có lỗi.
+
+## Layer 3 — Kafka publisher và môi trường local
+
+- Tạo publisher đọc topic từ `application.yaml`, tuần tự hóa `LibraryEvent` thành JSON và chờ broker xác nhận trước khi báo thành công.
+- Xác định timeout, retry có backoff và báo lỗi xuất bản mà không tuyên bố thành công.
+- Bổ sung Kafka service có thể chạy vào `compose.yaml` và kiểm tra kết nối.
+
+## Layer 4 — REST API và phản hồi lỗi
+
+- Tạo POST `/api/v1/library-events` cho `ADD` và PUT `/api/v1/library-events` cho `UPDATE`.
+- Gọi Bean Validation bằng `@Valid` tại tầng nhận request và từ chối `eventType` không khớp phương thức HTTP.
+- Chỉ trả phản hồi thành công hoặc lỗi đã thống nhất sau khi biết kết quả xuất bản Kafka. Xử lý enum sai như lỗi từ client.
+
+## Layer 5 — Kiểm thử API, tích hợp và hợp đồng
+
+- Kiểm tra ánh xạ phương thức sang loại sự kiện, validation request, cấu trúc phản hồi và lời gọi publisher.
+- Kiểm tra JSON cùng topic thực tế bằng integration test với Kafka.
+- Xác minh hợp đồng JSON với consumer và bao phủ lỗi broker, trường hợp mất xác nhận.
+
+## Quyết định cần chốt trước các layer sau
+
+- Xác định ý nghĩa và nguồn tạo `libraryEventId`, kể cả cách nhận diện sự kiện trùng lặp.
+- Quyết định có thêm trường sách hay không và chọn Kafka message key.
+- Chọn mã HTTP và mã lỗi cho lỗi Kafka tạm thời.

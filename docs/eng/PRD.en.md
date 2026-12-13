@@ -1,6 +1,6 @@
 # PRD — Library Events Producer
 
-**Status:** Draft for aligning requirements before implementation
+**Status:** The Layer 1 domain and validation contract is confirmed; Kafka and API response decisions remain open.
 
 **Source:** Compiled from lesson content provided by the user; this is not a verbatim copy of the lesson materials.
 
@@ -33,9 +33,9 @@ The library system needs to notify downstream services when book information is 
 
 ## 5. API and processing rules
 
-> **Draft API proposal:** Use two endpoints based on the detailed requirements in the lesson notes. The paths and the decision to use separate endpoints need confirmation before implementation because the initial summary also describes a single POST endpoint for both event types.
+The API rule for the future controller is confirmed: POST accepts only `ADD`, and PUT accepts only `UPDATE`. The controller is not part of Layer 1.
 
-| Operation | Proposed endpoint | `eventType` | ID rule from the notes |
+| Operation | Endpoint | `eventType` | ID rule |
 | --- | --- | --- | --- |
 | Add a book | `POST /api/v1/library-events` | `ADD` | `libraryEventId` is `null`. |
 | Update a book | `PUT /api/v1/library-events` | `UPDATE` | `libraryEventId` is required. |
@@ -46,17 +46,19 @@ The library system needs to notify downstream services when book information is 
 4. The service returns a successful response only after receiving an acknowledgment from a Kafka broker; this **does not** mean a consumer has finished processing the event.
 5. For an invalid request or a publishing failure, the service returns an error response with a message and timestamp.
 
-## 6. Proposed data contract
+## 6. Layer 1 data contract
 
 | Field | Type | Rule |
 | --- | --- | --- |
 | `libraryEventId` | `long` or `null` | `null` for `ADD`; required for `UPDATE` according to the lesson notes. Its meaning and source still need confirmation. |
-| `eventType` | enum | Only `ADD` or `UPDATE`; must match the endpoint. |
+| `eventType` | `LibraryEventType` | Required; only `ADD` or `UPDATE`, and must match the endpoint. |
 | `book` | object | Required for both event types. |
 | `book.bookId` | `long` | Required. |
 | `book.bookName` | string | Required; must not be blank. |
 | `book.bookAuthor` | string | Required; must not be blank. |
 | Other book attributes | To be determined | Add them to the schema after reaching agreement with consumers. |
+
+Layer 1 uses `@NotNull` for `eventType`, `book`, and `book.bookId`; `@NotBlank` for `book.bookName` and `book.bookAuthor`; and `@Valid` for nested validation. A `LibraryEvent` constraint requires `libraryEventId` to be `null` for `ADD` and present for `UPDATE`. An `eventType` outside the enum is invalid during JSON-to-model conversion; invoking Bean Validation at the API boundary belongs to the controller step.
 
 Example payload for adding a book:
 
@@ -140,12 +142,11 @@ Example error:
 
 ## 12. Decisions to finalize
 
-1. **API shape:** Should one POST endpoint handle both `ADD` and `UPDATE`, or should `ADD` use POST and `UPDATE` use PUT as proposed in this draft?
-2. **Meaning of `libraryEventId`:** Is it the ID of an individual event or the ID of a book record? The notes say both that the ID is `null` when adding a book and that it is generated upstream. Determine who creates the ID and how duplicate events are identified.
-3. **Book schema:** Are any fields needed beyond `bookId`, `bookName`, and `bookAuthor`?
-4. **Kafka failures:** Keep `500` as in the extracted content or use `503` for temporary failures? Agree on the error code in the response body as well.
-5. **Kafka message key:** Which field should be used to preserve the order of updates to the same book?
+1. **Meaning of `libraryEventId`:** Is it the ID of an individual event or the ID of a book record? The notes say both that the ID is `null` when adding a book and that it is generated upstream. Determine who creates the ID and how duplicate events are identified.
+2. **Book schema:** Are any fields needed beyond `bookId`, `bookName`, and `bookAuthor`?
+3. **Kafka failures:** Keep `500` as in the extracted content or use `503` for temporary failures? Agree on the error code in the response body as well.
+4. **Kafka message key:** Which field should be used to preserve the order of updates to the same book?
 
 ## 13. Current project state
 
-The project now has immutable `LibraryEvent` and `Book` domain models and an `EventType` enum, with Jakarta Bean Validation constraints; it does not yet have a controller or publisher. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either. This PRD provides input for the design and subsequent implementation steps.
+The project now has immutable `LibraryEvent` and `Book` domain models and a `LibraryEventType` enum, with Jakarta Bean Validation constraints; it does not yet have a controller or publisher. Validation unit tests are a separate step in `IMPLEMENTATION_PLAN_EN.md`. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either. This PRD provides input for the design and subsequent implementation steps.

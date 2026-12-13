@@ -1,7 +1,7 @@
 package com.example.demo.domain.validation;
 
-import com.example.demo.domain.EventType;
 import com.example.demo.domain.LibraryEvent;
+import com.example.demo.domain.LibraryEventType;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
@@ -21,7 +21,7 @@ public final class LibraryEventIdValidator implements ConstraintValidator<ValidL
         }
 
         context.disableDefaultConstraintViolation();
-        String message = event.eventType() == EventType.ADD
+        String message = event.eventType() == LibraryEventType.ADD
                 ? "must be null for ADD"
                 : "is required for UPDATE";
         context.buildConstraintViolationWithTemplate(message)

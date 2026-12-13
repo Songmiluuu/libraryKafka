@@ -1,6 +1,6 @@
 # PRD — Library Events Producer
 
-**Trạng thái:** Bản nháp để thống nhất yêu cầu trước khi triển khai
+**Trạng thái:** Hợp đồng domain và validation của Layer 1 đã chốt; các quyết định về Kafka và phản hồi API vẫn đang mở.
 
 **Nguồn:** Tổng hợp từ nội dung bài học do người dùng cung cấp; không phải bản chép nguyên văn tài liệu trong bài học.
 
@@ -33,9 +33,9 @@ Hệ thống thư viện cần thông báo cho các dịch vụ hạ nguồn khi
 
 ## 5. API và quy tắc xử lý
 
-> **Phương án API của bản nháp:** dùng hai endpoint theo phần yêu cầu chi tiết trong ghi chú bài học. Đường dẫn và việc tách endpoint cần được xác nhận trước khi triển khai, vì phần tóm tắt ban đầu cũng mô tả một POST endpoint cho cả hai loại sự kiện.
+Quy tắc API đã chốt cho bước triển khai controller: POST chỉ nhận `ADD`, PUT chỉ nhận `UPDATE`. Controller chưa được xây dựng trong Layer 1.
 
-| Thao tác | Endpoint đề xuất | `eventType` | Quy tắc ID theo ghi chú |
+| Thao tác | Endpoint | `eventType` | Quy tắc ID |
 | --- | --- | --- | --- |
 | Thêm sách | `POST /api/v1/library-events` | `ADD` | `libraryEventId` là `null`. |
 | Cập nhật sách | `PUT /api/v1/library-events` | `UPDATE` | `libraryEventId` bắt buộc. |
@@ -46,17 +46,19 @@ Hệ thống thư viện cần thông báo cho các dịch vụ hạ nguồn khi
 4. Chỉ trả về thành công sau khi nhận được xác nhận từ Kafka broker; điều này **không** có nghĩa là consumer đã xử lý xong.
 5. Với yêu cầu không hợp lệ hoặc không thể xuất bản, dịch vụ trả về phản hồi lỗi có thông điệp và dấu thời gian.
 
-## 6. Hợp đồng dữ liệu dự kiến
+## 6. Hợp đồng dữ liệu Layer 1
 
 | Trường | Kiểu | Quy tắc |
 | --- | --- | --- |
 | `libraryEventId` | `long` hoặc `null` | `null` cho `ADD`, bắt buộc cho `UPDATE` theo ghi chú bài học. Ý nghĩa và nguồn tạo ID còn cần xác nhận. |
-| `eventType` | enum | Chỉ nhận `ADD` hoặc `UPDATE`; phải khớp với endpoint. |
+| `eventType` | `LibraryEventType` | Bắt buộc; chỉ nhận `ADD` hoặc `UPDATE` và phải khớp với endpoint. |
 | `book` | object | Bắt buộc cho cả hai loại sự kiện. |
 | `book.bookId` | `long` | Bắt buộc. |
 | `book.bookName` | string | Bắt buộc, không được rỗng. |
 | `book.bookAuthor` | string | Bắt buộc, không được rỗng. |
 | Thuộc tính sách khác | Chưa xác định | Bổ sung vào schema sau khi thống nhất với consumer. |
+
+Layer 1 dùng `@NotNull` cho `eventType`, `book` và `book.bookId`; dùng `@NotBlank` cho `book.bookName` và `book.bookAuthor`, cùng `@Valid` để kiểm tra lồng nhau. Ràng buộc cấp `LibraryEvent` yêu cầu `libraryEventId` là `null` khi `ADD` và có giá trị khi `UPDATE`. Giá trị `eventType` ngoài enum không hợp lệ khi chuyển JSON thành model; việc gọi Bean Validation tại API sẽ được thực hiện ở bước xây dựng controller.
 
 Ví dụ payload cho thao tác thêm sách:
 
@@ -140,12 +142,11 @@ Ví dụ lỗi:
 
 ## 12. Quyết định cần chốt
 
-1. **Hình dạng API:** một POST endpoint cho cả `ADD`/`UPDATE`, hay POST cho `ADD` và PUT cho `UPDATE` như phương án trong bản nháp?
-2. **Ý nghĩa `libraryEventId`:** đây là ID của từng sự kiện hay ID của bản ghi sách? Ghi chú vừa nói ID `null` khi thêm, vừa nói ID do upstream tạo. Cần xác định bên tạo ID và cách nhận diện sự kiện trùng lặp.
-3. **Schema sách:** ngoài `bookId`, `bookName` và `bookAuthor`, có cần thêm trường nào khác không?
-4. **Lỗi Kafka:** giữ `500` như nội dung trích xuất hay dùng `503` cho lỗi tạm thời? Cần thống nhất cả mã lỗi trong body.
-5. **Kafka message key:** dùng trường nào để giữ thứ tự các cập nhật của cùng một cuốn sách?
+1. **Ý nghĩa `libraryEventId`:** đây là ID của từng sự kiện hay ID của bản ghi sách? Ghi chú vừa nói ID `null` khi thêm, vừa nói ID do upstream tạo. Cần xác định bên tạo ID và cách nhận diện sự kiện trùng lặp.
+2. **Schema sách:** ngoài `bookId`, `bookName` và `bookAuthor`, có cần thêm trường nào khác không?
+3. **Lỗi Kafka:** giữ `500` như nội dung trích xuất hay dùng `503` cho lỗi tạm thời? Cần thống nhất cả mã lỗi trong body.
+4. **Kafka message key:** dùng trường nào để giữ thứ tự các cập nhật của cùng một cuốn sách?
 
 ## 13. Hiện trạng dự án
 
-Project hiện có domain model `LibraryEvent`, `Book` và enum `EventType` dưới dạng bất biến, kèm ràng buộc Jakarta Bean Validation; chưa có controller hoặc publisher. `application.yaml` đã có cấu hình kết nối Kafka, serializer cho producer và topic `library-events`; mã nguồn chưa sử dụng cấu hình topic này. `compose.yaml` chưa khai báo Kafka service. Actuator và Prometheus cũng chưa được thêm vào `pom.xml`. PRD này là đầu vào cho thiết kế và các bước triển khai tiếp theo.
+Project hiện có domain model `LibraryEvent`, `Book` và enum `LibraryEventType` dưới dạng bất biến, kèm ràng buộc Jakarta Bean Validation; chưa có controller hoặc publisher. Unit test validation được tách sang bước riêng trong `IMPLEMENTATION_PLAN_VIE.md`. `application.yaml` đã có cấu hình kết nối Kafka, serializer cho producer và topic `library-events`; mã nguồn chưa sử dụng cấu hình topic này. `compose.yaml` chưa khai báo Kafka service. Actuator và Prometheus cũng chưa được thêm vào `pom.xml`. PRD này là đầu vào cho thiết kế và các bước triển khai tiếp theo.
