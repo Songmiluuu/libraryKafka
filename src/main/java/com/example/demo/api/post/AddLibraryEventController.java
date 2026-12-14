@@ -16,7 +16,7 @@ public class AddLibraryEventController {
         this.addLibraryEventService = addLibraryEventService;
     }
 
-    @PostMapping("/libraryevents")
+    @PostMapping("/v1/library-events")
     public ResponseEntity<LibraryEvent> addLibraryEvent(@Valid @RequestBody LibraryEvent event) {
         return ResponseEntity.ok(addLibraryEventService.validateAddEvent(event));
     }

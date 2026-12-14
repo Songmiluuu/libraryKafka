@@ -11,7 +11,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Constraint(validatedBy = LibraryEventIdValidator.class)
 public @interface ValidLibraryEventId {
-    String message() default "libraryEventId must be null for ADD and present for UPDATE";
+    String message() default "libraryEventId is required for UPDATE";
 
     Class<?>[] groups() default {};
 

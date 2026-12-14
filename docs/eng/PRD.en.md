@@ -1,8 +1,8 @@
 # PRD — Library Events Producer
 
-**Status:** The domain contract and validation-only POST endpoint are implemented. Kafka publishing and the PUT endpoint are future lessons.
+**Status:** The domain contract and validation-only POST endpoint are implemented. Kafka publishing and the PUT endpoint are future lessons. The canonical API contract follows the reference PRD.
 
-**Source:** Compiled from lesson content provided by the user; this is not a verbatim copy of the lesson materials.
+**Source:** Compiled from lesson content provided by the user and the upstream `library-events-producer-v2/docs/1_PRD.md`; this is not a verbatim copy.
 
 ## 1. Background and purpose
 
@@ -33,39 +33,39 @@ The library system needs to notify downstream services when book information is 
 
 ## 5. API and processing rules
 
-POST accepts only `ADD`, and the future PUT endpoint will accept only `UPDATE`. The POST controller and its service are separate from the planned PUT controller and service.
+POST accepts only `ADD`, and the future PUT endpoint will accept only `UPDATE`. Both methods use `/v1/library-events` and the JSON field `libraryEventType`. The POST controller and its service are separate from the planned PUT controller and service.
 
-| Operation | Endpoint | `eventType` | ID rule |
+| Operation | Endpoint | `libraryEventType` | ID rule |
 | --- | --- | --- | --- |
-| Add a book (implemented) | `POST /libraryevents` | `ADD` | `libraryEventId` is `null`. |
-| Update a book (planned) | `PUT /api/v1/library-events` (proposed path) | `UPDATE` | `libraryEventId` is required. |
+| Add a book (implemented) | `POST /v1/library-events` | `ADD` | `libraryEventId` may be omitted, `null`, or provided by the caller. |
+| Update a book (planned) | `PUT /v1/library-events` | `UPDATE` | `libraryEventId` is required. |
 
 1. The API accepts a `LibraryEvent` in JSON format.
-2. The service validates `eventType` and `libraryEventId` against the operation, and checks that `book` and its required fields are present.
+2. The service validates `libraryEventType` and `libraryEventId` against the operation, and checks that `book` and its required fields are present.
 3. In the current POST lesson, a valid request returns `200 OK` with the validated event. No event is published or stored, so this response confirms validation only.
-4. In the future Kafka lesson, the service will serialize the event to JSON and send it to the `library-events` topic. A publishing success response will follow a Kafka broker acknowledgment; this **does not** mean a consumer has finished processing the event.
+4. In the future Kafka lesson, the service will serialize the event to JSON and send it to the `library-events` topic. After a Kafka broker acknowledgment, POST will return `201 Created` and PUT will return `200 OK`, each echoing the validated event. An acknowledgment **does not** mean a consumer has finished processing the event.
 5. For an invalid request or a publishing failure, the service returns an error response with a message and timestamp.
 
 ## 6. Layer 1 data contract
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `libraryEventId` | `long` or `null` | `null` for `ADD`; required for `UPDATE` according to the lesson notes. Its meaning and source still need confirmation. |
-| `eventType` | `LibraryEventType` | Required; only `ADD` or `UPDATE`, and must match the endpoint. |
+| `libraryEventId` | `long` or `null` | Optional for `ADD`; required for `UPDATE`. Its meaning and source still need confirmation. |
+| `libraryEventType` | `LibraryEventType` | Required; only `ADD` or `UPDATE`, and must match the endpoint. |
 | `book` | object | Required for both event types. |
 | `book.bookId` | `long` | Required. |
 | `book.bookName` | string | Required; must not be blank. |
 | `book.bookAuthor` | string | Required; must not be blank. |
 | Other book attributes | To be determined | Add them to the schema after reaching agreement with consumers. |
 
-Layer 1 uses `@NotNull` for `eventType`, `book`, and `book.bookId`; `@NotBlank` for `book.bookName` and `book.bookAuthor`; and `@Valid` for nested validation. A `LibraryEvent` constraint requires `libraryEventId` to be `null` for `ADD` and present for `UPDATE`. An `eventType` outside the enum is invalid during JSON-to-model conversion. The POST controller invokes Bean Validation at the API boundary.
+Layer 1 uses `@NotNull` for `libraryEventType`, `book`, and `book.bookId`; `@NotBlank` for `book.bookName` and `book.bookAuthor`; and `@Valid` for nested validation. A `LibraryEvent` constraint requires `libraryEventId` for `UPDATE`. A `libraryEventType` outside the enum is invalid during JSON-to-model conversion. The POST controller invokes Bean Validation at the API boundary.
 
 Example payload for adding a book:
 
 ```json
 {
   "libraryEventId": null,
-  "eventType": "ADD",
+  "libraryEventType": "ADD",
   "book": {
     "bookId": 10,
     "bookName": "Clean Code",
@@ -79,7 +79,7 @@ Example payload for updating a book:
 ```json
 {
   "libraryEventId": 123,
-  "eventType": "UPDATE",
+  "libraryEventType": "UPDATE",
   "book": {
     "bookId": 10,
     "bookName": "Clean Code — Revised",
@@ -94,15 +94,16 @@ Example payload for updating a book:
 - Delivery goal: **at least once** for messages acknowledged by Kafka. The producer retries temporary failures with backoff; consumers must tolerate duplicate messages.
 - When Kafka cannot acknowledge a message, the API reports an error and does not claim the request succeeded. If an acknowledgment is lost, the publishing outcome may be uncertain; the client must handle resubmission.
 - A circuit breaker may be used when Kafka fails repeatedly to avoid holding requests for too long. The retry count, wait time, and circuit-breaker threshold will be chosen during technical design.
-- The schema and the choice of Kafka message key must be agreed upon with consumers before implementation.
+- The Kafka message key is `libraryEventId` when present, following the reference PRD. When the ID is absent, the message has no key. Confirm this behavior with consumers before implementation.
 
 ## 8. API responses and error handling
 
 | Situation | Proposed HTTP status | Content |
 | --- | --- | --- |
 | Current POST request passes validation | `200 OK` | Returns the validated event; no Kafka publication is implied. |
-| Kafka has acknowledged the message | `202 Accepted` | Confirms that the event has been accepted for asynchronous processing. |
-| The payload is missing a field, has an invalid `eventType`, or has an invalid ID | `400 Bad Request` | Error code, clear message, and timestamp. |
+| Kafka has acknowledged a POST message (future) | `201 Created` | Returns the published event. |
+| Kafka has acknowledged a PUT message (future) | `200 OK` | Returns the published event. |
+| The payload is missing a field, has an invalid `libraryEventType`, or has an invalid ID | `400 Bad Request` | Error code, clear message, and timestamp. |
 | Kafka publishing fails or an unexpected system error occurs | `500 Internal Server Error` | Error code, message that does not expose internal details, and timestamp. |
 
 Example error:
@@ -120,8 +121,9 @@ Example error:
 ## 9. Technical requirements
 
 - Spring Boot 4, Spring Web MVC, Spring for Apache Kafka, and Bean Validation.
-- Java 25 is the target version according to the lesson notes. `pom.xml` currently specifies Java 21, so the build configuration and JDK must be upgraded when implementation begins if Java 25 remains a requirement.
+- Java 25 is the target version in the reference PRD. `pom.xml` currently specifies Java 21; upgrading the build and JDK is a separate compatibility step before adopting Java 25 features.
 - Kafka connection and topic settings must be kept outside the source code so they can vary by environment.
+- A future website must send `libraryEventType` to `/v1/library-events` and handle the documented JSON error shape. If it runs on a different origin, configure an explicit allowed origin or a same-origin proxy during website integration.
 - Performance benchmarking is not required within the scope of this PRD.
 
 ## 10. Acceptance criteria and testing
@@ -129,7 +131,7 @@ Example error:
 - **Unit tests:** Verify POST/`ADD` and PUT/`UPDATE` mapping, required fields, and that the publisher is called exactly once for valid data.
 - **Integration tests:** Submit a valid request and verify that Kafka receives JSON with the correct content on `library-events`.
 - **Contract tests:** Verify field names, enum values, data types, and JSON structure against the schema agreed upon with consumers.
-- **Negative tests:** Cover invalid `eventType`, missing `book` or `bookId`, blank `bookName`/`bookAuthor`, IDs that violate the rules, and Kafka unavailability; verify HTTP status codes and error structure.
+- **Negative tests:** Cover invalid `libraryEventType`, missing `book` or `bookId`, blank `bookName`/`bookAuthor`, missing ID for `UPDATE`, and Kafka unavailability; verify HTTP status codes and error structure.
 - Test resubmission or lost acknowledgments to check duplicate-event behavior and the limits of the at-least-once guarantee.
 
 ## 11. Risks and mitigations
@@ -143,11 +145,13 @@ Example error:
 
 ## 12. Decisions to finalize
 
-1. **Meaning of `libraryEventId`:** Is it the ID of an individual event or the ID of a book record? The notes say both that the ID is `null` when adding a book and that it is generated upstream. Determine who creates the ID and how duplicate events are identified.
+1. **Meaning of `libraryEventId`:** Is it the ID of an individual event or the ID of a book record? `ADD` accepts an optional caller-provided ID; determine who creates it and how duplicate events are identified.
 2. **Book schema:** Are any fields needed beyond `bookId`, `bookName`, and `bookAuthor`?
 3. **Kafka failures:** Keep `500` as in the extracted content or use `503` for temporary failures? Agree on the error code in the response body as well.
-4. **Kafka message key:** Which field should be used to preserve the order of updates to the same book?
+4. **Kafka message key:** Confirm that using `libraryEventId` when present preserves the ordering consumers need, especially when `ADD` has no ID.
 
 ## 13. Current project state
 
-The project has immutable `LibraryEvent` and `Book` domain models and a `LibraryEventType` enum with Jakarta Bean Validation constraints. POST `/libraryevents` now has a dedicated controller and add service, and returns the validated request without publishing it. The PUT controller, update service, and Kafka publisher are future steps. Validation unit tests are a separate step in `IMPLEMENTATION_PLAN_EN.md`. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either.
+The project has immutable `LibraryEvent` and `Book` domain models and a `LibraryEventType` enum with Jakarta Bean Validation constraints. POST `/v1/library-events` now has a dedicated controller and add service, accepts `libraryEventType`, and returns the validated request without publishing it. The PUT controller, update service, and Kafka publisher are future steps. Validation unit tests are a separate step in `IMPLEMENTATION_PLAN_EN.md`. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either.
+
+The reference repository's PRD and examples specify `/v1/library-events` and `libraryEventType`, while its current Java controller and record use different names. This project uses the documented names consistently so a future website has one API contract.

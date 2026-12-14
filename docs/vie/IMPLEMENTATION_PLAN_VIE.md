@@ -6,11 +6,11 @@
 
 ## Hợp đồng đã chốt cho Layer 1
 
-- `LibraryEvent` là record bất biến gồm `libraryEventId`, `eventType` và `book`.
+- `LibraryEvent` là record bất biến gồm `libraryEventId`, `libraryEventType` và `book`.
 - `Book` là record bất biến gồm `bookId`, `bookName` và `bookAuthor`.
 - Enum `LibraryEventType` chỉ gồm `ADD` và `UPDATE`. Hợp đồng JSON dùng đúng các giá trị chữ hoa này.
-- `eventType`, `book` và `book.bookId` bắt buộc. `book.bookName` và `book.bookAuthor` không được rỗng hoặc chỉ có khoảng trắng. Validation đi từ `LibraryEvent` xuống `Book`.
-- Với `ADD`, `libraryEventId` phải là `null`; với `UPDATE`, trường này phải có giá trị.
+- `libraryEventType`, `book` và `book.bookId` bắt buộc. `book.bookName` và `book.bookAuthor` không được rỗng hoặc chỉ có khoảng trắng. Validation đi từ `LibraryEvent` xuống `Book`.
+- Với `ADD`, `libraryEventId` là tùy chọn; với `UPDATE`, trường này phải có giá trị.
 - REST API chỉ nhận `ADD` qua POST và `UPDATE` qua PUT. POST được triển khai ở Layer 2; PUT vẫn nằm trong kế hoạch.
 
 ## Layer 1 — Domain model và validation (đã triển khai)
@@ -18,7 +18,7 @@
 1. Định nghĩa `Book` và `LibraryEvent` bằng Java record trong `com.example.demo.domain`.
 2. Định nghĩa enum `LibraryEventType` với `ADD` và `UPDATE`.
 3. Gắn Jakarta Bean Validation cho các trường bắt buộc và dùng `@Valid` để kiểm tra lồng nhau trong `Book`.
-4. Tạo ràng buộc cấp record cho `libraryEventId` vì quy tắc này phụ thuộc vào `eventType`.
+4. Tạo ràng buộc cấp record cho `libraryEventId` vì quy tắc này phụ thuộc vào `libraryEventType`.
 5. Biên dịch mã nguồn chính bằng `mvn -DskipTests compile`. Không viết unit test validation trong layer này.
 6. Dùng AI coding assistant để tạo và cập nhật mã nguồn cùng kế hoạch. Commit với đúng thông điệp: `implement the domain models for book and library event with validation rules`.
 
@@ -26,8 +26,8 @@
 
 ## Layer 2 — POST endpoint và service thêm sách (đã triển khai)
 
-- Tạo POST `/libraryevents` trong controller riêng cho luồng thêm sách, với `AddLibraryEventService` tách riêng.
-- Dùng `@Valid` cho request `LibraryEvent`; trả `400 Bad Request` nếu `eventType` khác `ADD`.
+- Tạo POST `/v1/library-events` trong controller riêng cho luồng thêm sách, với `AddLibraryEventService` tách riêng.
+- Dùng `@Valid` cho request `LibraryEvent`; trả `400 Bad Request` nếu `libraryEventType` khác `ADD`.
 - Ở giai đoạn chỉ kiểm tra request, trả `200 OK` cùng event hợp lệ. Phản hồi này không khẳng định event đã được xuất bản hoặc lưu trữ.
 - Giữ controller PUT và service cập nhật tách riêng; không tạo Kafka producer trong layer này.
 
@@ -36,18 +36,18 @@
 - Tạo publisher đọc topic từ `application.yaml`, tuần tự hóa `LibraryEvent` thành JSON và chờ broker xác nhận trước khi báo thành công.
 - Xác định timeout, retry có backoff và báo lỗi xuất bản mà không tuyên bố thành công.
 - Bổ sung Kafka service có thể chạy vào `compose.yaml` và kiểm tra kết nối.
-- Kết nối service thêm sách hiện có với publisher, rồi thay phản hồi POST chỉ kiểm tra request bằng phản hồi đã thống nhất sau khi broker xác nhận.
+- Kết nối service thêm sách hiện có với publisher, rồi thay phản hồi POST chỉ kiểm tra request bằng `201 Created` sau khi broker xác nhận.
 
 ## Layer 4 — PUT endpoint và service cập nhật sách
 
-- Tạo controller PUT riêng và một service riêng cho sự kiện `UPDATE`.
-- Gọi Bean Validation bằng `@Valid`, chỉ nhận `UPDATE` và yêu cầu `libraryEventId` có giá trị.
-- Service cập nhật gọi Kafka publisher dùng chung. Chỉ báo thành công sau khi broker xác nhận và dùng cùng hợp đồng lỗi.
+- Tạo controller PUT `/v1/library-events` riêng và một service riêng cho sự kiện `UPDATE`.
+- Gọi Bean Validation bằng `@Valid`, chỉ nhận `UPDATE` trong `libraryEventType` và yêu cầu `libraryEventId` có giá trị.
+- Service cập nhật gọi Kafka publisher dùng chung. Chỉ trả `200 OK` sau khi broker xác nhận và dùng cùng hợp đồng lỗi.
 
 ## Layer 5 — Unit test validation (bước học riêng)
 
 - Dùng Jakarta `Validator` để kiểm tra sự kiện `ADD` và `UPDATE` hợp lệ.
-- Kiểm tra `eventType` null, `book` null, `bookId` null, `bookName` và `bookAuthor` rỗng, cùng các tổ hợp `libraryEventId` không hợp lệ.
+- Kiểm tra `libraryEventType` null, `book` null, `bookId` null, `bookName` và `bookAuthor` rỗng, cùng trường hợp thiếu `libraryEventId` cho `UPDATE`.
 - Xác nhận lỗi validation lồng nhau chỉ đúng trường của `book` và record hợp lệ không có lỗi.
 
 ## Layer 6 — Kiểm thử API, tích hợp và hợp đồng
@@ -59,5 +59,5 @@
 ## Quyết định cần chốt trước các layer sau
 
 - Xác định ý nghĩa và nguồn tạo `libraryEventId`, kể cả cách nhận diện sự kiện trùng lặp.
-- Quyết định có thêm trường sách hay không và chọn Kafka message key.
+- Quyết định có thêm trường sách hay không và xác nhận dùng `libraryEventId` làm Kafka message key khi có giá trị.
 - Chọn mã HTTP và mã lỗi cho lỗi Kafka tạm thời.
