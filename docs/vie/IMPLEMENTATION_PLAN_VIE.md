@@ -36,15 +36,21 @@
 - Xác định timeout, retry có backoff và báo lỗi xuất bản mà không tuyên bố thành công.
 - Bổ sung Kafka service có thể chạy vào `compose.yaml` và kiểm tra kết nối.
 
-## Layer 4 — REST API và phản hồi lỗi
+## Layer 4 — POST endpoint và service thêm sách
 
-- Tạo POST `/api/v1/library-events` cho `ADD` và PUT `/api/v1/library-events` cho `UPDATE`.
-- Gọi Bean Validation bằng `@Valid` tại tầng nhận request và từ chối `eventType` không khớp phương thức HTTP.
-- Chỉ trả phản hồi thành công hoặc lỗi đã thống nhất sau khi biết kết quả xuất bản Kafka. Xử lý enum sai như lỗi từ client.
+- Tạo controller POST `/api/v1/library-events` và một service riêng cho thao tác thêm sách.
+- Gọi Bean Validation bằng `@Valid`, chỉ nhận `ADD` và yêu cầu `libraryEventId` là `null`.
+- Service thêm sách gọi Kafka publisher dùng chung. Chỉ báo thành công sau khi broker xác nhận; ánh xạ dữ liệu sai, enum sai và lỗi xuất bản sang phản hồi đã thống nhất.
 
-## Layer 5 — Kiểm thử API, tích hợp và hợp đồng
+## Layer 5 — PUT endpoint và service cập nhật sách
 
-- Kiểm tra ánh xạ phương thức sang loại sự kiện, validation request, cấu trúc phản hồi và lời gọi publisher.
+- Tạo controller PUT `/api/v1/library-events` riêng và một service riêng cho thao tác cập nhật sách.
+- Gọi Bean Validation bằng `@Valid`, chỉ nhận `UPDATE` và yêu cầu `libraryEventId` có giá trị.
+- Service cập nhật gọi Kafka publisher dùng chung. Chỉ báo thành công sau khi broker xác nhận và dùng cùng hợp đồng lỗi.
+
+## Layer 6 — Kiểm thử API, tích hợp và hợp đồng
+
+- Kiểm tra controller POST và service thêm sách riêng với controller PUT và service cập nhật, gồm ánh xạ phương thức sang loại sự kiện, validation, phản hồi và lời gọi publisher.
 - Kiểm tra JSON cùng topic thực tế bằng integration test với Kafka.
 - Xác minh hợp đồng JSON với consumer và bao phủ lỗi broker, trường hợp mất xác nhận.
 

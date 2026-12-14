@@ -36,15 +36,21 @@
 - Define timeout and retry behavior with backoff, and report publishing failures without claiming success.
 - Add a usable local Kafka service to `compose.yaml` and verify connectivity.
 
-## Layer 4 — REST API and error responses
+## Layer 4 — POST endpoint and add service
 
-- Implement POST `/api/v1/library-events` for `ADD` and PUT `/api/v1/library-events` for `UPDATE`.
-- Invoke Bean Validation with `@Valid` at the request boundary and reject an event type that does not match the HTTP method.
-- Return the agreed success and error responses only after the Kafka publishing outcome is known. Handle malformed enum values as client errors.
+- Implement a POST controller for `/api/v1/library-events` and a dedicated add service.
+- Invoke Bean Validation with `@Valid`, accept only `ADD`, and require `libraryEventId` to be `null`.
+- Have the add service call the shared Kafka publisher. Return success only after broker acknowledgment; map invalid input, malformed enum values, and publishing failures to the agreed responses.
 
-## Layer 5 — API, integration, and contract tests
+## Layer 5 — PUT endpoint and update service
 
-- Test method-to-event mapping, request validation, response structure, and publisher calls.
+- Implement a separate PUT controller for `/api/v1/library-events` and a dedicated update service.
+- Invoke Bean Validation with `@Valid`, accept only `UPDATE`, and require `libraryEventId` to be present.
+- Have the update service call the shared Kafka publisher. Return success only after broker acknowledgment and apply the same error contract.
+
+## Layer 6 — API, integration, and contract tests
+
+- Test the POST controller and add service separately from the PUT controller and update service, including method-to-event mapping, validation, responses, and publisher calls.
 - Verify the published JSON and topic using Kafka integration tests.
 - Check the JSON contract with consumers and cover broker failures and uncertain acknowledgments.
 
