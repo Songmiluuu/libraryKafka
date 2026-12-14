@@ -31,6 +31,3 @@ build/
 
 ### VS Code ###
 .vscode/
-
-# Upstream course examples cloned locally for study
-/reference/
