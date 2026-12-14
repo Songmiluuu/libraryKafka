@@ -1,6 +1,6 @@
 # PRD — Library Events Producer
 
-**Status:** The Layer 1 domain and validation contract is confirmed; Kafka and API response decisions remain open.
+**Status:** The domain contract and validation-only POST endpoint are implemented. Kafka publishing and the PUT endpoint are future lessons.
 
 **Source:** Compiled from lesson content provided by the user; this is not a verbatim copy of the lesson materials.
 
@@ -33,17 +33,17 @@ The library system needs to notify downstream services when book information is 
 
 ## 5. API and processing rules
 
-The API rule for the future controller is confirmed: POST accepts only `ADD`, and PUT accepts only `UPDATE`. The controller is not part of Layer 1.
+POST accepts only `ADD`, and the future PUT endpoint will accept only `UPDATE`. The POST controller and its service are separate from the planned PUT controller and service.
 
 | Operation | Endpoint | `eventType` | ID rule |
 | --- | --- | --- | --- |
-| Add a book | `POST /api/v1/library-events` | `ADD` | `libraryEventId` is `null`. |
-| Update a book | `PUT /api/v1/library-events` | `UPDATE` | `libraryEventId` is required. |
+| Add a book (implemented) | `POST /libraryevents` | `ADD` | `libraryEventId` is `null`. |
+| Update a book (planned) | `PUT /api/v1/library-events` (proposed path) | `UPDATE` | `libraryEventId` is required. |
 
 1. The API accepts a `LibraryEvent` in JSON format.
 2. The service validates `eventType` and `libraryEventId` against the operation, and checks that `book` and its required fields are present.
-3. For a valid request, the service serializes the event to JSON and sends it to the `library-events` topic.
-4. The service returns a successful response only after receiving an acknowledgment from a Kafka broker; this **does not** mean a consumer has finished processing the event.
+3. In the current POST lesson, a valid request returns `200 OK` with the validated event. No event is published or stored, so this response confirms validation only.
+4. In the future Kafka lesson, the service will serialize the event to JSON and send it to the `library-events` topic. A publishing success response will follow a Kafka broker acknowledgment; this **does not** mean a consumer has finished processing the event.
 5. For an invalid request or a publishing failure, the service returns an error response with a message and timestamp.
 
 ## 6. Layer 1 data contract
@@ -58,7 +58,7 @@ The API rule for the future controller is confirmed: POST accepts only `ADD`, an
 | `book.bookAuthor` | string | Required; must not be blank. |
 | Other book attributes | To be determined | Add them to the schema after reaching agreement with consumers. |
 
-Layer 1 uses `@NotNull` for `eventType`, `book`, and `book.bookId`; `@NotBlank` for `book.bookName` and `book.bookAuthor`; and `@Valid` for nested validation. A `LibraryEvent` constraint requires `libraryEventId` to be `null` for `ADD` and present for `UPDATE`. An `eventType` outside the enum is invalid during JSON-to-model conversion; invoking Bean Validation at the API boundary belongs to the controller step.
+Layer 1 uses `@NotNull` for `eventType`, `book`, and `book.bookId`; `@NotBlank` for `book.bookName` and `book.bookAuthor`; and `@Valid` for nested validation. A `LibraryEvent` constraint requires `libraryEventId` to be `null` for `ADD` and present for `UPDATE`. An `eventType` outside the enum is invalid during JSON-to-model conversion. The POST controller invokes Bean Validation at the API boundary.
 
 Example payload for adding a book:
 
@@ -100,6 +100,7 @@ Example payload for updating a book:
 
 | Situation | Proposed HTTP status | Content |
 | --- | --- | --- |
+| Current POST request passes validation | `200 OK` | Returns the validated event; no Kafka publication is implied. |
 | Kafka has acknowledged the message | `202 Accepted` | Confirms that the event has been accepted for asynchronous processing. |
 | The payload is missing a field, has an invalid `eventType`, or has an invalid ID | `400 Bad Request` | Error code, clear message, and timestamp. |
 | Kafka publishing fails or an unexpected system error occurs | `500 Internal Server Error` | Error code, message that does not expose internal details, and timestamp. |
@@ -149,4 +150,4 @@ Example error:
 
 ## 13. Current project state
 
-The project now has immutable `LibraryEvent` and `Book` domain models and a `LibraryEventType` enum, with Jakarta Bean Validation constraints; it does not yet have a controller or publisher. Validation unit tests are a separate step in `IMPLEMENTATION_PLAN_EN.md`. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either. This PRD provides input for the design and subsequent implementation steps.
+The project has immutable `LibraryEvent` and `Book` domain models and a `LibraryEventType` enum with Jakarta Bean Validation constraints. POST `/libraryevents` now has a dedicated controller and add service, and returns the validated request without publishing it. The PUT controller, update service, and Kafka publisher are future steps. Validation unit tests are a separate step in `IMPLEMENTATION_PLAN_EN.md`. `application.yaml` contains Kafka connection settings, a producer serializer, and the `library-events` topic setting; the source code does not yet use the topic setting. `compose.yaml` does not define a Kafka service. Actuator and Prometheus have not been added to `pom.xml` either.

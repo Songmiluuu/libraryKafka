@@ -1,6 +1,6 @@
 # PRD — Library Events Producer
 
-**Trạng thái:** Hợp đồng domain và validation của Layer 1 đã chốt; các quyết định về Kafka và phản hồi API vẫn đang mở.
+**Trạng thái:** Đã triển khai hợp đồng domain và POST chỉ kiểm tra request. Kafka producer và PUT là các bài tiếp theo.
 
 **Nguồn:** Tổng hợp từ nội dung bài học do người dùng cung cấp; không phải bản chép nguyên văn tài liệu trong bài học.
 
@@ -33,17 +33,17 @@ Hệ thống thư viện cần thông báo cho các dịch vụ hạ nguồn khi
 
 ## 5. API và quy tắc xử lý
 
-Quy tắc API đã chốt cho bước triển khai controller: POST chỉ nhận `ADD`, PUT chỉ nhận `UPDATE`. Controller chưa được xây dựng trong Layer 1.
+POST chỉ nhận `ADD`; endpoint PUT trong kế hoạch chỉ nhận `UPDATE`. Controller và service POST được tách khỏi controller và service PUT dự kiến.
 
 | Thao tác | Endpoint | `eventType` | Quy tắc ID |
 | --- | --- | --- | --- |
-| Thêm sách | `POST /api/v1/library-events` | `ADD` | `libraryEventId` là `null`. |
-| Cập nhật sách | `PUT /api/v1/library-events` | `UPDATE` | `libraryEventId` bắt buộc. |
+| Thêm sách (đã triển khai) | `POST /libraryevents` | `ADD` | `libraryEventId` là `null`. |
+| Cập nhật sách (dự kiến) | `PUT /api/v1/library-events` (đường dẫn đề xuất) | `UPDATE` | `libraryEventId` bắt buộc. |
 
 1. API nhận một `LibraryEvent` dạng JSON.
 2. Dịch vụ kiểm tra `eventType`, `libraryEventId` theo thao tác và sự hiện diện của `book` cùng các trường bắt buộc.
-3. Với yêu cầu hợp lệ, dịch vụ tuần tự hóa sự kiện thành JSON và gửi đến topic `library-events`.
-4. Chỉ trả về thành công sau khi nhận được xác nhận từ Kafka broker; điều này **không** có nghĩa là consumer đã xử lý xong.
+3. Trong bài POST hiện tại, request hợp lệ trả `200 OK` cùng event đã kiểm tra. Chưa xuất bản hoặc lưu event; phản hồi này chỉ xác nhận dữ liệu hợp lệ.
+4. Trong bài Kafka tiếp theo, dịch vụ sẽ tuần tự hóa event thành JSON và gửi đến topic `library-events`. Chỉ báo xuất bản thành công sau khi Kafka broker xác nhận; điều này **không** có nghĩa là consumer đã xử lý xong.
 5. Với yêu cầu không hợp lệ hoặc không thể xuất bản, dịch vụ trả về phản hồi lỗi có thông điệp và dấu thời gian.
 
 ## 6. Hợp đồng dữ liệu Layer 1
@@ -58,7 +58,7 @@ Quy tắc API đã chốt cho bước triển khai controller: POST chỉ nhận
 | `book.bookAuthor` | string | Bắt buộc, không được rỗng. |
 | Thuộc tính sách khác | Chưa xác định | Bổ sung vào schema sau khi thống nhất với consumer. |
 
-Layer 1 dùng `@NotNull` cho `eventType`, `book` và `book.bookId`; dùng `@NotBlank` cho `book.bookName` và `book.bookAuthor`, cùng `@Valid` để kiểm tra lồng nhau. Ràng buộc cấp `LibraryEvent` yêu cầu `libraryEventId` là `null` khi `ADD` và có giá trị khi `UPDATE`. Giá trị `eventType` ngoài enum không hợp lệ khi chuyển JSON thành model; việc gọi Bean Validation tại API sẽ được thực hiện ở bước xây dựng controller.
+Layer 1 dùng `@NotNull` cho `eventType`, `book` và `book.bookId`; dùng `@NotBlank` cho `book.bookName` và `book.bookAuthor`, cùng `@Valid` để kiểm tra lồng nhau. Ràng buộc cấp `LibraryEvent` yêu cầu `libraryEventId` là `null` khi `ADD` và có giá trị khi `UPDATE`. Giá trị `eventType` ngoài enum không hợp lệ khi chuyển JSON thành model. Controller POST đã gọi Bean Validation tại API.
 
 Ví dụ payload cho thao tác thêm sách:
 
@@ -100,6 +100,7 @@ Ví dụ payload cho thao tác cập nhật sách:
 
 | Tình huống | HTTP đề xuất | Nội dung |
 | --- | --- | --- |
+| POST hiện tại qua validation | `200 OK` | Trả event đã kiểm tra; không hàm ý đã xuất bản lên Kafka. |
 | Kafka đã xác nhận thông điệp | `202 Accepted` | Xác nhận đã tiếp nhận để xử lý bất đồng bộ. |
 | Payload thiếu trường, sai `eventType`, hoặc ID không hợp lệ | `400 Bad Request` | Mã lỗi, thông điệp rõ ràng, dấu thời gian. |
 | Lỗi xuất bản Kafka hoặc lỗi hệ thống chưa dự kiến | `500 Internal Server Error` | Mã lỗi, thông điệp không lộ chi tiết nội bộ, dấu thời gian. |
@@ -149,4 +150,4 @@ Ví dụ lỗi:
 
 ## 13. Hiện trạng dự án
 
-Project hiện có domain model `LibraryEvent`, `Book` và enum `LibraryEventType` dưới dạng bất biến, kèm ràng buộc Jakarta Bean Validation; chưa có controller hoặc publisher. Unit test validation được tách sang bước riêng trong `IMPLEMENTATION_PLAN_VIE.md`. `application.yaml` đã có cấu hình kết nối Kafka, serializer cho producer và topic `library-events`; mã nguồn chưa sử dụng cấu hình topic này. `compose.yaml` chưa khai báo Kafka service. Actuator và Prometheus cũng chưa được thêm vào `pom.xml`. PRD này là đầu vào cho thiết kế và các bước triển khai tiếp theo.
+Project hiện có domain model bất biến `LibraryEvent`, `Book` và enum `LibraryEventType`, kèm ràng buộc Jakarta Bean Validation. POST `/libraryevents` đã có controller và service thêm sách riêng, trả lại request hợp lệ mà chưa xuất bản. Controller PUT, service cập nhật và Kafka publisher là các bước sau. Unit test validation được tách sang bước riêng trong `IMPLEMENTATION_PLAN_VIE.md`. `application.yaml` đã có cấu hình kết nối Kafka, serializer cho producer và topic `library-events`; mã nguồn chưa sử dụng cấu hình topic này. `compose.yaml` chưa khai báo Kafka service. Actuator và Prometheus cũng chưa được thêm vào `pom.xml`.

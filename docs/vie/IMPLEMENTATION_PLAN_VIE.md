@@ -2,7 +2,7 @@
 
 **Nguồn:** [PRD_VIE.md](PRD_VIE.md)
 
-**Phạm vi bước này:** Chỉ Layer 1. Unit test validation là một bước học riêng.
+**Phạm vi hiện tại:** Layer 1 và POST chỉ kiểm tra request ở Layer 2. Kafka producer là bài tiếp theo; unit test validation vẫn là bước riêng.
 
 ## Hợp đồng đã chốt cho Layer 1
 
@@ -11,7 +11,7 @@
 - Enum `LibraryEventType` chỉ gồm `ADD` và `UPDATE`. Hợp đồng JSON dùng đúng các giá trị chữ hoa này.
 - `eventType`, `book` và `book.bookId` bắt buộc. `book.bookName` và `book.bookAuthor` không được rỗng hoặc chỉ có khoảng trắng. Validation đi từ `LibraryEvent` xuống `Book`.
 - Với `ADD`, `libraryEventId` phải là `null`; với `UPDATE`, trường này phải có giá trị.
-- REST API ở bước sau chỉ nhận `ADD` qua POST và `UPDATE` qua PUT. Layer 1 chưa xây dựng controller.
+- REST API chỉ nhận `ADD` qua POST và `UPDATE` qua PUT. POST được triển khai ở Layer 2; PUT vẫn nằm trong kế hoạch.
 
 ## Layer 1 — Domain model và validation (đã triển khai)
 
@@ -24,29 +24,31 @@
 
 **Điều kiện hoàn thành:** Các record, enum và ràng buộc biên dịch được; PRD và kế hoạch tiếng Việt, tiếng Anh dùng cùng tên trường và quy tắc.
 
-## Layer 2 — Unit test validation (bước riêng tiếp theo)
+## Layer 2 — POST endpoint và service thêm sách (đã triển khai)
 
-- Dùng Jakarta `Validator` để kiểm tra sự kiện `ADD` và `UPDATE` hợp lệ.
-- Kiểm tra `eventType` null, `book` null, `bookId` null, `bookName` và `bookAuthor` rỗng, cùng các tổ hợp `libraryEventId` không hợp lệ.
-- Xác nhận lỗi validation lồng nhau chỉ đúng trường của `book` và record hợp lệ không có lỗi.
+- Tạo POST `/libraryevents` trong controller riêng cho luồng thêm sách, với `AddLibraryEventService` tách riêng.
+- Dùng `@Valid` cho request `LibraryEvent`; trả `400 Bad Request` nếu `eventType` khác `ADD`.
+- Ở giai đoạn chỉ kiểm tra request, trả `200 OK` cùng event hợp lệ. Phản hồi này không khẳng định event đã được xuất bản hoặc lưu trữ.
+- Giữ controller PUT và service cập nhật tách riêng; không tạo Kafka producer trong layer này.
 
-## Layer 3 — Kafka publisher và môi trường local
+## Layer 3 — Kafka publisher và môi trường local (bài tiếp theo)
 
 - Tạo publisher đọc topic từ `application.yaml`, tuần tự hóa `LibraryEvent` thành JSON và chờ broker xác nhận trước khi báo thành công.
 - Xác định timeout, retry có backoff và báo lỗi xuất bản mà không tuyên bố thành công.
 - Bổ sung Kafka service có thể chạy vào `compose.yaml` và kiểm tra kết nối.
+- Kết nối service thêm sách hiện có với publisher, rồi thay phản hồi POST chỉ kiểm tra request bằng phản hồi đã thống nhất sau khi broker xác nhận.
 
-## Layer 4 — POST endpoint và service thêm sách
+## Layer 4 — PUT endpoint và service cập nhật sách
 
-- Tạo controller POST `/api/v1/library-events` và một service riêng cho thao tác thêm sách.
-- Gọi Bean Validation bằng `@Valid`, chỉ nhận `ADD` và yêu cầu `libraryEventId` là `null`.
-- Service thêm sách gọi Kafka publisher dùng chung. Chỉ báo thành công sau khi broker xác nhận; ánh xạ dữ liệu sai, enum sai và lỗi xuất bản sang phản hồi đã thống nhất.
-
-## Layer 5 — PUT endpoint và service cập nhật sách
-
-- Tạo controller PUT `/api/v1/library-events` riêng và một service riêng cho thao tác cập nhật sách.
+- Tạo controller PUT riêng và một service riêng cho sự kiện `UPDATE`.
 - Gọi Bean Validation bằng `@Valid`, chỉ nhận `UPDATE` và yêu cầu `libraryEventId` có giá trị.
 - Service cập nhật gọi Kafka publisher dùng chung. Chỉ báo thành công sau khi broker xác nhận và dùng cùng hợp đồng lỗi.
+
+## Layer 5 — Unit test validation (bước học riêng)
+
+- Dùng Jakarta `Validator` để kiểm tra sự kiện `ADD` và `UPDATE` hợp lệ.
+- Kiểm tra `eventType` null, `book` null, `bookId` null, `bookName` và `bookAuthor` rỗng, cùng các tổ hợp `libraryEventId` không hợp lệ.
+- Xác nhận lỗi validation lồng nhau chỉ đúng trường của `book` và record hợp lệ không có lỗi.
 
 ## Layer 6 — Kiểm thử API, tích hợp và hợp đồng
 
